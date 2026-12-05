@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import IntEnum
 
 
 @dataclass
@@ -35,6 +36,29 @@ class TrafficAPIError(Exception):
         super().__init__(message)
 
         self.cause = cause
+
+
+class InjurySeverity(IntEnum):
+    """Crash injury levels, ordered from least to most severe."""
+
+    NO_INDICATION = 0
+    REPORTED_NOT_EVIDENT = 1
+    NONINCAPACITATING = 2
+    INCAPACITATING = 3
+    FATAL = 4
+
+    @property
+    def label(self) -> str:
+        return _SEVERITY_LABELS[self]
+
+
+_SEVERITY_LABELS: dict[InjurySeverity, str] = {
+    InjurySeverity.NO_INDICATION: "NO INDICATION OF INJURY",
+    InjurySeverity.REPORTED_NOT_EVIDENT: "REPORTED, NOT EVIDENT",
+    InjurySeverity.NONINCAPACITATING: "NONINCAPACITATING INJURY",
+    InjurySeverity.INCAPACITATING: "INCAPACITATING INJURY",
+    InjurySeverity.FATAL: "FATAL",
+}
 
 
 @dataclass

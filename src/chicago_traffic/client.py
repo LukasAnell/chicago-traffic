@@ -12,6 +12,7 @@ from chicago_traffic.models import (
     CrashInjuries,
     CrashLocation,
     CrashRecord,
+    InjurySeverity,
     TrafficAPIError,
     TrafficSegment,
 )
@@ -67,8 +68,19 @@ class TrafficClient:
         self.client.close()
 
     def get_crashes(
-        self, start: datetime, end: datetime | None = None
+        self,
+        start: datetime,
+        end: datetime | None = None,
+        *,
+        min_severity: InjurySeverity | None = None,
     ) -> list[CrashRecord]:
+        """Fetch crashes between ``start`` and ``end`` (Chicago time).
+
+        ``min_severity`` only keeps crashes where the most severe injury is at that level or worse.
+        Crashes with no recorded severity are dropped.
+        The lowest level matches everything, so it adds no filter.
+        The 7-day volume warning is skipped when a filter is active.
+        """
         if end is None:
             end = datetime.now(_CHICAGO_TZ)
 
@@ -78,7 +90,16 @@ class TrafficClient:
         if start >= end:
             raise ValueError("Start datetime must be before end datetime")
 
-        if (end - start).days > 7:
+        severity_clause: str | None = None
+        if min_severity is not None and min_severity > InjurySeverity.NO_INDICATION:
+            labels = ",".join(
+                f"'{level.label}'" for level in InjurySeverity if level >= min_severity
+            )
+            severity_clause = f"most_severe_injury IN ({labels})"
+
+        filtered = severity_clause is not None
+
+        if not filtered and (end - start).days > 7:
             warnings.warn(
                 "Fetching crash data for a date range longer than 7 days may result in a large number of API requests and slow performance. Consider providing a shorter date range.",
                 category=RuntimeWarning,
@@ -88,7 +109,10 @@ class TrafficClient:
             f"crash_date >= '{start.strftime('%Y-%m-%dT%H:%M:%S')}'"
             f" AND crash_date <= '{end.strftime('%Y-%m-%dT%H:%M:%S')}'"
         )
+        if severity_clause is not None:
+            where += f" AND {severity_clause}"
 
+        # :updated_at has to be requested explicitly
         rows = fetch_all_pages(
             self.client,
             self.__CRASHES_DATASET,
