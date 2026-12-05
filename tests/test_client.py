@@ -1,5 +1,5 @@
 import warnings
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -1079,3 +1079,108 @@ def test_boundary_routing_unaffected_by_host_timezone():
             )
 
             assert route.called
+
+
+# The query asks Socrata for its system "last revised" column alongside the normal columns
+def test_crashes_request_selects_updated_at():
+    with respx.mock:
+        route = respx.get(CRASHES_URL).mock(return_value=Response(200, json=[]))
+
+        with TrafficClient() as client:
+            _ = client.get_crashes(
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
+            )
+
+            request: Request = cast(Request, route.calls[0].request)
+            assert request.url.params["$select"] == "*,:updated_at"
+
+
+# :updated_at is parsed as UTC
+def test_crashes_updated_at_parsed_as_utc():
+    with respx.mock:
+        _ = respx.get(CRASHES_URL).mock(
+            return_value=Response(
+                200,
+                json=[
+                    make_crash_record(
+                        extra_fields={":updated_at": "2026-05-21T00:01:36.369Z"}
+                    )
+                ],
+            )
+        )
+
+        with TrafficClient() as client:
+            crashes: list[CrashRecord] = client.get_crashes(
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
+            )
+
+            assert crashes[0].updated_at == datetime(
+                2026, 5, 21, 0, 1, 36, 369000, tzinfo=UTC
+            )
+
+
+# A row without :updated_at still parses, with updated_at set to None
+def test_crashes_updated_at_absent_is_none():
+    with respx.mock:
+        _ = respx.get(CRASHES_URL).mock(
+            return_value=Response(200, json=[make_crash_record()])
+        )
+
+        with TrafficClient() as client:
+            crashes: list[CrashRecord] = client.get_crashes(
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
+            )
+
+            assert len(crashes) == 1
+            assert crashes[0].updated_at is None
+
+
+# The system column is typed on the record, so it must not also appear in extra
+def test_crashes_updated_at_excluded_from_extra():
+    with respx.mock:
+        _ = respx.get(CRASHES_URL).mock(
+            return_value=Response(
+                200,
+                json=[
+                    make_crash_record(
+                        extra_fields={":updated_at": "2026-05-21T00:01:36.369Z"}
+                    )
+                ],
+            )
+        )
+
+        with TrafficClient() as client:
+            crashes: list[CrashRecord] = client.get_crashes(
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
+            )
+
+            assert ":updated_at" not in crashes[0].extra
+
+
+# A malformed :updated_at is treated like any other malformed field: row skipped with a warning
+def test_crashes_malformed_updated_at_skipped_with_warning():
+    with respx.mock:
+        _ = respx.get(CRASHES_URL).mock(
+            return_value=Response(
+                200,
+                json=[
+                    make_crash_record("good"),
+                    make_crash_record(
+                        "bad", extra_fields={":updated_at": "not-a-date"}
+                    ),
+                ],
+            )
+        )
+
+        with TrafficClient() as client:
+            with pytest.warns(RuntimeWarning):
+                crashes: list[CrashRecord] = client.get_crashes(
+                    start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                    end=datetime(2026, 1, 2, tzinfo=CHICAGO),
+                )
+
+            assert [c.crash_record_id for c in crashes] == ["good"]
