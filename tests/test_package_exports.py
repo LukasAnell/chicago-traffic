@@ -8,6 +8,7 @@ PUBLIC_NAMES = [
     "CrashRecord",
     "CrashInjuries",
     "CrashLocation",
+    "InjurySeverity",
     "TrafficAPIError",
 ]
 
