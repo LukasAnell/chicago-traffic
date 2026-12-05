@@ -4,6 +4,10 @@ A Python package that is used to fetch traffic and crash data from the City of C
 It is solely a data ingestion library, and can be used by other projects to build on top of it.
 It does not perform any analysis, storage, or visualization itself.
 
+> **Speed data has ended.** The City deprecated its Traffic Tracker (bus-based speed) datasets on 2026-08-06, and the last speed readings are from 2026-04-30.
+> `get_live_speeds()` no longer returns fresh data, and `get_historical_speeds()` can only return readings up to that date.
+> Crash data (`get_crashes()`) is unaffected and is still updated.
+
 ---
 
 ## Requirements
@@ -34,7 +38,8 @@ from datetime import datetime
 # The app_token field is optional, but can be used to get higher rate limits from the Socrata API.
 client = TrafficClient()
 
-# As of now, ~1,257 arterial segments are tracked, with current speeds updated every ~10 minutes.
+# The City's speed feed has been retired (see the note at the top), so this returns old readings.
+# While it was live, ~1,257 arterial segments were tracked and updated every ~10 minutes.
 segments = client.get_live_speeds()
 for s in segments:
     if s.has_data:
@@ -60,7 +65,21 @@ client.close()
 ```python
 with TrafficClient() as client:
     segments = client.get_live_speeds()
-```    
+```
+
+---
+
+## Datetimes
+
+`start` and `end` are interpreted in Chicago time, because that is how the City's datasets store timestamps.
+
+- A naive `datetime` (no timezone) is treated as Chicago wall-clock time.
+- A timezone-aware `datetime` is converted to Chicago time before the query is made.
+- If `end` is omitted, it defaults to the current time in Chicago.
+- Naive and aware values can be mixed (for example a naive `start` with an aware `end`).
+- `start` must be earlier than `end`, otherwise a `ValueError` is raised and no request is made.
+
+Timestamps on the returned records (`last_updated`, `crash_date`, ...) are timezone-aware, in Chicago time.
 
 ---
 
@@ -75,6 +94,7 @@ An optional `app_token` can be provided to raise the rate limit for Socrata API 
 
 This function fetches the most recent traffic speeds for all monitored road segments in the city of Chicago (dataset `n4j6-wkkf`).
 
+- **Deprecated upstream:** the City stopped updating this dataset, so the readings are old and no longer reflect current traffic.
 - Pagination of data is handled internally.
 - Coverage varies by route because the speed data comes from CTA bus GPS traces rather than dedicated sensors. This means that only about 30% of segments will have a reading at any given time. Always check `segment.has_data` before querying `current_speed`.
     - A `current_speed` of `-1` indicates that the segment has no data at the time of the request.
@@ -90,7 +110,7 @@ Because the historical data is split across two datasets, the library handles th
 - A list of `segment_ids` can be provided to filter the results to only those segments. If not provided, all segments will be returned.
 - Raises a `RuntimeWarning` if the requested time range exceeds 7 days and no `segment_ids` are provided.
 - If either of the datasets fails to return data, the function will raise a `TrafficAPIError` and return no results.
-- The historical data seems to lag behind the live data by a bit (I haven't determined exactly how long, or if it's the same each time).
+- Speed data ends on 2026-04-30, because the City deprecated these datasets on 2026-08-06. Ranges after that date return no readings.
 
 ### `get_crashes(start: datetime, end: datetime | None = None) -> list[CrashRecord]`
 
@@ -109,32 +129,32 @@ Fetches crash records (dataset `85ca-t3if`, spanning from September 2017-present
 One road-segment speed reading.
 All fields are required except for `comments`, which seems to not be supplied very often.
 
-| Field | Type | Notes |
-|---|---|---|
-| `segment_id` | `int` | |
-| `street` | `str` | |
-| `direction` | `str` | |
-| `from_street` / `to_street` | `str` | |
-| `length` | `float` | |
-| `street_heading` | `str` | |
-| `comments` | `str \| None` | Often `None`, and always `None` for historical data |
-| `start_lon` / `start_lat` / `end_lon` / `end_lat` | `float` | |
-| `current_speed` | `float` | `-1` indicates no data, but use `has_data`, rather than checking `-1` directly |
-| `last_updated` | `datetime` | |
-| `has_data` | `bool` (property) | `True` when `current_speed != -1` |
+| Field                                             | Type              | Notes                                                                          |
+| ------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------ |
+| `segment_id`                                      | `int`             |                                                                                |
+| `street`                                          | `str`             |                                                                                |
+| `direction`                                       | `str`             |                                                                                |
+| `from_street` / `to_street`                       | `str`             |                                                                                |
+| `length`                                          | `float`           |                                                                                |
+| `street_heading`                                  | `str`             |                                                                                |
+| `comments`                                        | `str \| None`     | Often `None`, and always `None` for historical data                            |
+| `start_lon` / `start_lat` / `end_lon` / `end_lat` | `float`           |                                                                                |
+| `current_speed`                                   | `float`           | `-1` indicates no data, but use `has_data`, rather than checking `-1` directly |
+| `last_updated`                                    | `datetime`        |                                                                                |
+| `has_data`                                        | `bool` (property) | `True` when `current_speed != -1`                                              |
 
 ### `CrashRecord`
 
 One crash report. Splits fields into core fields (which are always present), fields that may be useful (but are not always present), two nested objects (`CrashInjuries` and `CrashLocation`), and an `extra` dictionary for any other fields that may be present in the dataset.
 
-| Field | Type | Notes |
-|---|---|---|
-| ~20 core fields | various | e.g. `crash_record_id: str`, `crash_date: datetime`, `posted_speed_limit`, `weather_condition`, `first_crash_type`, `street_name`, etc. |
-| `crash_type` | `str \| None` | Promoted out of `extra` for typed access |
-| `most_severe_injury` | `str \| None` | Promoted out of `extra` for typed access |
-| `injuries` | `CrashInjuries` | Always present as a unit |
-| `location` | `CrashLocation \| None` | Present/absent as a unit, and older records can lack it entirely |
-| `extra` | `dict[str, str]` | Sparse/administrative fields (listed below) |
+| Field                | Type                    | Notes                                                                                                                                   |
+| -------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| ~20 core fields      | various                 | e.g. `crash_record_id: str`, `crash_date: datetime`, `posted_speed_limit`, `weather_condition`, `first_crash_type`, `street_name`, etc. |
+| `crash_type`         | `str \| None`           | Promoted out of `extra` for typed access                                                                                                |
+| `most_severe_injury` | `str \| None`           | Promoted out of `extra` for typed access                                                                                                |
+| `injuries`           | `CrashInjuries`         | Always present as a unit                                                                                                                |
+| `location`           | `CrashLocation \| None` | Present/absent as a unit, and older records can lack it entirely                                                                        |
+| `extra`              | `dict[str, str]`        | Sparse/administrative fields (listed below)                                                                                             |
 
 `extra` currently includes the fields: `report_type`, `hit_and_run_i`, `intersection_related_i`, `private_property_i`, `statements_taken_i`, `photos_taken_i`, `lane_cnt`, `idot_control_no`, `crash_date_est_i`, `dooring_i`, `work_zone_i`, `work_zone_type`, `workers_present_i`.
 More fields may be added in the future. If you need typed access to any of these fields, you will need to parse them yourself.
