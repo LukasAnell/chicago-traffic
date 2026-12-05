@@ -1,6 +1,6 @@
 import warnings
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from types import TracebackType
 from zoneinfo import ZoneInfo
 
@@ -90,7 +90,10 @@ class TrafficClient:
         )
 
         rows = fetch_all_pages(
-            self.client, self.__CRASHES_DATASET, self.__PAGE_SIZE, {"$where": where}
+            self.client,
+            self.__CRASHES_DATASET,
+            self.__PAGE_SIZE,
+            {"$where": where, "$select": "*,:updated_at"},
         )
         return parse_rows(rows, self._row_to_crash, "crash record")
 
@@ -322,6 +325,18 @@ class TrafficClient:
         crash_type: str | None = item.get("crash_type")
         most_severe_injury: str | None = item.get("most_severe_injury")
 
+        updated_at: datetime | None = (
+            self._get_required(
+                item,
+                ":updated_at",
+                lambda s: datetime.strptime(s, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
+                    tzinfo=UTC
+                ),
+            )
+            if item.get(":updated_at") is not None
+            else None
+        )
+
         extra: dict[str, str] = {
             k: v
             for k, v in item.items()
@@ -364,6 +379,7 @@ class TrafficClient:
                 "crash_type",
                 "most_severe_injury",
                 "location",
+                ":updated_at",
             }
         }
 
@@ -397,4 +413,5 @@ class TrafficClient:
             crash_type,
             most_severe_injury,
             extra,
+            updated_at=updated_at,
         )

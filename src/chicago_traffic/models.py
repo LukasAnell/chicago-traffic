@@ -87,3 +87,5 @@ class CrashRecord:
     crash_type: str | None
     most_severe_injury: str | None
     extra: dict[str, str]
+    # When Socrata last revised this record, as a UTC instant. None if not returned.
+    updated_at: datetime | None = None
