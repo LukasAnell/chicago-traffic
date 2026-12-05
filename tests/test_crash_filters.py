@@ -113,3 +113,83 @@ def test_lowest_min_severity_still_warns_on_long_range():
                 datetime(2026, 3, 1, tzinfo=CHICAGO),
                 min_severity=InjurySeverity.NO_INDICATION,
             )
+
+
+# --- streets ----------------------------------------------------------------------
+
+
+# Street names in the dataset are upper case with a suffix, e.g. "WESTERN AVE"
+def test_streets_single_name():
+    where = where_sent(streets=["WESTERN AVE"])
+
+    assert in_list_values(where, "street_name") == {"WESTERN AVE"}
+
+
+# Matching is case-insensitive: the name is upper-cased before it is sent
+def test_streets_are_matched_case_insensitively():
+    where = where_sent(streets=["western ave", "Pulaski Rd"])
+
+    assert in_list_values(where, "street_name") == {"WESTERN AVE", "PULASKI RD"}
+
+
+# Matching is exact on the full name, so there is no wildcard or prefix matching
+def test_streets_use_exact_match_not_a_pattern():
+    where = where_sent(streets=["82ND ST"])
+
+    assert "LIKE" not in where.upper()
+    assert in_list_values(where, "street_name") == {"82ND ST"}
+
+
+def test_streets_keep_the_date_bounds():
+    where = where_sent(streets=["WESTERN AVE"])
+
+    assert "crash_date >= '2026-01-01T00:00:00'" in where
+    assert "crash_date <= '2026-01-02T00:00:00'" in where
+    assert " AND street_name IN (" in where
+
+
+# A quote in a name is doubled, so a name can never break out of its string literal
+def test_streets_escape_single_quotes():
+    where = where_sent(streets=["O'Brien Ave"])
+
+    assert "street_name IN ('O''BRIEN AVE')" in where
+
+
+def test_streets_cannot_inject_extra_conditions():
+    where = where_sent(streets=["X' OR 1=1 --"])
+
+    assert "street_name IN ('X'' OR 1=1 --')" in where
+    assert where.count("street_name IN") == 1
+
+
+def test_no_streets_adds_no_clause():
+    assert "street_name" not in where_sent()
+    assert "street_name" not in where_sent(streets=None)
+
+
+# An empty list is ambiguous (match nothing? match everything?), so it is rejected
+def test_empty_streets_raises_value_error_without_a_request():
+    with respx.mock:
+        route = respx.get(CRASHES_URL).mock(return_value=Response(200, json=[]))
+        with TrafficClient() as client, pytest.raises(ValueError):
+            _ = client.get_crashes(START, END, streets=[])
+
+        assert not route.called
+
+
+def test_streets_and_min_severity_are_combined_with_and():
+    where = where_sent(streets=["WESTERN AVE"], min_severity=InjurySeverity.FATAL)
+
+    assert in_list_values(where, "street_name") == {"WESTERN AVE"}
+    assert in_list_values(where, "most_severe_injury") == {"FATAL"}
+    assert "crash_date >= '2026-01-01T00:00:00'" in where
+
+
+def test_streets_suppress_the_long_range_warning():
+    with respx.mock:
+        _ = respx.get(CRASHES_URL).mock(return_value=Response(200, json=[]))
+        with TrafficClient() as client, warnings.catch_warnings():
+            warnings.simplefilter("error")
+            _ = client.get_crashes(
+                START, datetime(2026, 3, 1, tzinfo=CHICAGO), streets=["WESTERN AVE"]
+            )
