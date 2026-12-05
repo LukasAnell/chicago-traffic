@@ -14,6 +14,8 @@ HISTORICAL_2018_TO_2023_URL = "https://data.cityofchicago.org/resource/sxs8-h27x
 HISTORICAL_2024_TO_NOW_URL = "https://data.cityofchicago.org/resource/4g9f-3jbs.json"
 CRASHES_URL = "https://data.cityofchicago.org/resource/85ca-t3if.json"
 
+CHICAGO = ZoneInfo("America/Chicago")
+
 
 def make_segment(segment_id: int = 1) -> dict[str, str | None]:
     """Helper function to create a mock live-dataset traffic segment with default values."""
@@ -340,8 +342,8 @@ def test_historical_routes_to_legacy_dataset_only():
 
         with TrafficClient() as client:
             segments: list[TrafficSegment] = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 1, 2, tzinfo=CHICAGO),
             )
 
             assert legacy_route.called
@@ -363,8 +365,8 @@ def test_historical_routes_to_current_dataset_only():
 
         with TrafficClient() as client:
             segments: list[TrafficSegment] = client.get_historical_speeds(
-                start=datetime(2025, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2025, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2025, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2025, 1, 2, tzinfo=CHICAGO),
             )
 
             assert not legacy_route.called
@@ -388,8 +390,8 @@ def test_historical_boundary_queries_both_datasets():
 
         with TrafficClient() as client:
             segments: list[TrafficSegment] = client.get_historical_speeds(
-                start=datetime(2024, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2024, 12, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2024, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2024, 12, 1, tzinfo=CHICAGO),
             )
 
             assert legacy_route.called
@@ -406,12 +408,8 @@ def test_historical_where_clause_date_bounds():
 
         with TrafficClient() as client:
             _ = client.get_historical_speeds(
-                start=datetime(
-                    2019, 3, 1, 8, 30, 0, tzinfo=datetime.now().astimezone().tzinfo
-                ),
-                end=datetime(
-                    2019, 3, 2, 9, 0, 0, tzinfo=datetime.now().astimezone().tzinfo
-                ),
+                start=datetime(2019, 3, 1, 8, 30, 0, tzinfo=CHICAGO),
+                end=datetime(2019, 3, 2, 9, 0, 0, tzinfo=CHICAGO),
             )
 
             request: Request = cast(Request, route.calls[0].request)
@@ -430,8 +428,8 @@ def test_historical_where_clause_segment_ids():
 
         with TrafficClient() as client:
             _ = client.get_historical_speeds(
-                start=datetime(2019, 3, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 3, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 3, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 3, 2, tzinfo=CHICAGO),
                 segment_ids=[101, 202, 303],
             )
 
@@ -449,8 +447,8 @@ def test_historical_warns_on_long_range_without_segment_ids():
 
         with TrafficClient() as client, pytest.warns(RuntimeWarning):
             _ = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 2, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 2, 1, tzinfo=CHICAGO),
             )
 
 
@@ -464,8 +462,8 @@ def test_historical_no_warning_when_segment_ids_provided():
         with TrafficClient() as client, warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
             _ = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 2, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 2, 1, tzinfo=CHICAGO),
                 segment_ids=[101],
             )
 
@@ -480,8 +478,8 @@ def test_historical_no_warning_when_range_short():
         with TrafficClient() as client, warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
             _ = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 1, 3, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 1, 3, tzinfo=CHICAGO),
             )
 
 
@@ -495,10 +493,8 @@ def test_historical_start_after_end_raises_value_error():
         with TrafficClient() as client:
             with pytest.raises(ValueError):
                 _ = client.get_historical_speeds(
-                    start=datetime(
-                        2019, 1, 2, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2019, 1, 2, tzinfo=CHICAGO),
+                    end=datetime(2019, 1, 1, tzinfo=CHICAGO),
                 )
 
             assert not route.called
@@ -506,7 +502,7 @@ def test_historical_start_after_end_raises_value_error():
 
 def test_historical_start_equal_end_raises_value_error():
     with respx.mock, TrafficClient() as client, pytest.raises(ValueError):
-        same = datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo)
+        same = datetime(2019, 1, 1, tzinfo=CHICAGO)
         _ = client.get_historical_speeds(start=same, end=same)
 
 
@@ -518,11 +514,9 @@ def test_historical_end_defaults_to_now():
         )
 
         with TrafficClient() as client:
-            before = datetime.now().astimezone()
-            _ = client.get_historical_speeds(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo)
-            )
-            after = datetime.now().astimezone()
+            before = datetime.now(CHICAGO)
+            _ = client.get_historical_speeds(start=datetime(2026, 1, 1, tzinfo=CHICAGO))
+            after = datetime.now(CHICAGO)
 
             request: Request = cast(Request, route.calls[0].request)
             where = request.url.params["$where"]
@@ -530,7 +524,7 @@ def test_historical_end_defaults_to_now():
             # extract the end bound and check it falls within [before, after]
             end_str = where.split("<= '")[1].split("'")[0]
             end_value = datetime.strptime(end_str, "%Y-%m-%dT%H:%M:%S").replace(
-                tzinfo=datetime.now().astimezone().tzinfo
+                tzinfo=CHICAGO
             )
             assert before.replace(microsecond=0) <= end_value <= after
 
@@ -542,8 +536,8 @@ def test_historical_http_error_single_dataset():
 
         with TrafficClient() as client, pytest.raises(TrafficAPIError):
             _ = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 1, 2, tzinfo=CHICAGO),
             )
 
 
@@ -559,8 +553,8 @@ def test_historical_http_error_second_dataset_no_partial_results():
 
         with TrafficClient() as client, pytest.raises(TrafficAPIError):
             _ = client.get_historical_speeds(
-                start=datetime(2024, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2024, 12, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2024, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2024, 12, 1, tzinfo=CHICAGO),
             )
 
 
@@ -576,8 +570,8 @@ def test_historical_http_error_mid_pagination():
 
         with TrafficClient() as client, pytest.raises(TrafficAPIError):
             _ = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 6, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 6, 1, tzinfo=CHICAGO),
                 segment_ids=[1],
             )
 
@@ -594,8 +588,8 @@ def test_historical_pagination_within_one_dataset():
 
         with TrafficClient() as client:
             segments: list[TrafficSegment] = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 6, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 6, 1, tzinfo=CHICAGO),
                 segment_ids=[1],
             )
 
@@ -619,8 +613,8 @@ def test_historical_offset_resets_per_dataset():
 
         with TrafficClient() as client:
             _ = client.get_historical_speeds(
-                start=datetime(2024, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2024, 12, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2024, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2024, 12, 1, tzinfo=CHICAGO),
             )
 
             legacy_first = cast(Request, legacy_route.calls[0].request)
@@ -642,10 +636,8 @@ def test_historical_malformed_row_skipped_with_warning():
         with TrafficClient() as client:
             with pytest.warns(RuntimeWarning):
                 segments: list[TrafficSegment] = client.get_historical_speeds(
-                    start=datetime(
-                        2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2019, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                    end=datetime(2019, 1, 2, tzinfo=CHICAGO),
                     segment_ids=[1],
                 )
 
@@ -664,8 +656,8 @@ def test_crashes_single_page():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 4, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 4, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 4, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 4, 2, tzinfo=CHICAGO),
             )
 
             assert len(respx.calls) == 1
@@ -686,8 +678,8 @@ def test_crashes_multi_page():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert len(respx.calls) == 2
@@ -706,8 +698,8 @@ def test_crashes_exact_multiple():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert len(respx.calls) == 2
@@ -721,8 +713,8 @@ def test_crashes_empty_dataset():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert len(respx.calls) == 1
@@ -736,8 +728,8 @@ def test_crashes_http_error_first_page():
 
         with TrafficClient() as client, pytest.raises(TrafficAPIError):
             _ = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
 
@@ -753,8 +745,8 @@ def test_crashes_http_error_mid_pagination():
 
         with TrafficClient() as client, pytest.raises(TrafficAPIError):
             _ = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 10, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 10, tzinfo=CHICAGO),
             )
 
 
@@ -770,8 +762,8 @@ def test_crashes_correct_offset():
 
         with TrafficClient() as client:
             _ = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 10, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 10, tzinfo=CHICAGO),
             )
 
             request: Request = cast(Request, respx.calls[0].request)
@@ -790,12 +782,8 @@ def test_crashes_where_clause_date_range():
 
         with TrafficClient() as client:
             _ = client.get_crashes(
-                start=datetime(
-                    2026, 3, 1, 8, 30, 0, tzinfo=datetime.now().astimezone().tzinfo
-                ),
-                end=datetime(
-                    2026, 3, 2, 9, 0, 0, tzinfo=datetime.now().astimezone().tzinfo
-                ),
+                start=datetime(2026, 3, 1, 8, 30, 0, tzinfo=CHICAGO),
+                end=datetime(2026, 3, 2, 9, 0, 0, tzinfo=CHICAGO),
             )
 
             request: Request = cast(Request, route.calls[0].request)
@@ -811,8 +799,8 @@ def test_crashes_warns_on_long_range():
 
         with TrafficClient() as client, pytest.warns(RuntimeWarning):
             _ = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 2, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 2, 1, tzinfo=CHICAGO),
             )
 
 
@@ -824,8 +812,8 @@ def test_crashes_no_warning_when_range_short():
         with TrafficClient() as client, warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
             _ = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 3, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 3, tzinfo=CHICAGO),
             )
 
 
@@ -837,10 +825,8 @@ def test_crashes_start_after_end_raises_value_error():
         with TrafficClient() as client:
             with pytest.raises(ValueError):
                 _ = client.get_crashes(
-                    start=datetime(
-                        2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2026, 1, 2, tzinfo=CHICAGO),
+                    end=datetime(2026, 1, 1, tzinfo=CHICAGO),
                 )
 
             assert not route.called
@@ -848,7 +834,7 @@ def test_crashes_start_after_end_raises_value_error():
 
 def test_crashes_start_equal_end_raises_value_error():
     with respx.mock, TrafficClient() as client, pytest.raises(ValueError):
-        same = datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo)
+        same = datetime(2026, 1, 1, tzinfo=CHICAGO)
         _ = client.get_crashes(start=same, end=same)
 
 
@@ -858,17 +844,15 @@ def test_crashes_end_defaults_to_now():
         route = respx.get(CRASHES_URL).mock(return_value=Response(200, json=[]))
 
         with TrafficClient() as client:
-            before = datetime.now().astimezone()
-            _ = client.get_crashes(
-                start=datetime(2026, 7, 1, tzinfo=datetime.now().astimezone().tzinfo)
-            )
-            after = datetime.now().astimezone()
+            before = datetime.now(CHICAGO)
+            _ = client.get_crashes(start=datetime(2026, 7, 1, tzinfo=CHICAGO))
+            after = datetime.now(CHICAGO)
 
             request: Request = cast(Request, route.calls[0].request)
             where = request.url.params["$where"]
             end_str = where.split("<= '")[1].split("'")[0]
             end_value = datetime.strptime(end_str, "%Y-%m-%dT%H:%M:%S").replace(
-                tzinfo=datetime.now().astimezone().tzinfo
+                tzinfo=CHICAGO
             )
             assert before.replace(microsecond=0) <= end_value <= after
 
@@ -886,10 +870,8 @@ def test_crashes_malformed_row_skipped_with_warning():
         with TrafficClient() as client:
             with pytest.warns(RuntimeWarning):
                 crashes: list[CrashRecord] = client.get_crashes(
-                    start=datetime(
-                        2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                    end=datetime(2026, 1, 2, tzinfo=CHICAGO),
                 )
 
             assert len(crashes) == 1
@@ -910,10 +892,8 @@ def test_crashes_injuries_as_float_strings_parsed_correctly():
             with warnings.catch_warnings():
                 warnings.simplefilter("error", RuntimeWarning)
                 crashes: list[CrashRecord] = client.get_crashes(
-                    start=datetime(
-                        2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                    end=datetime(2026, 1, 2, tzinfo=CHICAGO),
                 )
 
             assert len(crashes) == 1
@@ -930,8 +910,8 @@ def test_crashes_location_present():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert crashes[0].location is not None
@@ -950,10 +930,8 @@ def test_crashes_location_absent():
             with warnings.catch_warnings():
                 warnings.simplefilter("error", RuntimeWarning)
                 crashes: list[CrashRecord] = client.get_crashes(
-                    start=datetime(
-                        2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                    end=datetime(2026, 1, 2, tzinfo=CHICAGO),
                 )
 
             assert len(crashes) == 1
@@ -978,10 +956,8 @@ def test_crashes_optional_severity_fields_absent():
             with warnings.catch_warnings():
                 warnings.simplefilter("error", RuntimeWarning)
                 crashes: list[CrashRecord] = client.get_crashes(
-                    start=datetime(
-                        2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo
-                    ),
-                    end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                    start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                    end=datetime(2026, 1, 2, tzinfo=CHICAGO),
                 )
 
             assert crashes[0].crash_type is None
@@ -1008,8 +984,8 @@ def test_crashes_extra_fields_captured():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert crashes[0].extra["hit_and_run_i"] == "Y"
@@ -1036,8 +1012,8 @@ def test_crashes_geojson_location_field_excluded_from_extra():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert "location" not in crashes[0].extra
@@ -1065,8 +1041,8 @@ def test_historical_segment_last_updated_uses_fixed_chicago_timezone():
 
         with TrafficClient() as client:
             segments: list[TrafficSegment] = client.get_historical_speeds(
-                start=datetime(2019, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2019, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2019, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2019, 1, 2, tzinfo=CHICAGO),
             )
 
             assert segments[0].last_updated.tzinfo == ZoneInfo("America/Chicago")
@@ -1081,8 +1057,8 @@ def test_crash_dates_use_fixed_chicago_timezone():
 
         with TrafficClient() as client:
             crashes: list[CrashRecord] = client.get_crashes(
-                start=datetime(2026, 1, 1, tzinfo=datetime.now().astimezone().tzinfo),
-                end=datetime(2026, 1, 2, tzinfo=datetime.now().astimezone().tzinfo),
+                start=datetime(2026, 1, 1, tzinfo=CHICAGO),
+                end=datetime(2026, 1, 2, tzinfo=CHICAGO),
             )
 
             assert crashes[0].crash_date.tzinfo == ZoneInfo("America/Chicago")

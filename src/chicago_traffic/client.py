@@ -18,6 +18,13 @@ from chicago_traffic.models import (
 from chicago_traffic.utils import fetch_all_pages, parse_rows
 
 
+def _to_chicago(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=_CHICAGO_TZ)
+
+    return dt.astimezone(_CHICAGO_TZ)
+
+
 class TrafficClient:
     __BASE_URL: str = "https://data.cityofchicago.org/resource"
 
@@ -63,7 +70,10 @@ class TrafficClient:
         self, start: datetime, end: datetime | None = None
     ) -> list[CrashRecord]:
         if end is None:
-            end = datetime.now().astimezone()
+            end = datetime.now(_CHICAGO_TZ)
+
+        start = _to_chicago(start)
+        end = _to_chicago(end)
 
         if start >= end:
             raise ValueError("Start datetime must be before end datetime")
@@ -98,7 +108,10 @@ class TrafficClient:
         segment_ids: list[int] | None = None,
     ) -> list[TrafficSegment]:
         if end is None:
-            end = datetime.now().astimezone()
+            end = datetime.now(_CHICAGO_TZ)
+
+        start = _to_chicago(start)
+        end = _to_chicago(end)
 
         if start >= end:
             raise ValueError("Start datetime must be before end datetime")
